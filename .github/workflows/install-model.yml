@@ -20,30 +20,91 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  install:
-    runs-on: [self-hosted, Linux, X64, molitva-production]
-    timeout-minutes: 45
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      model-name: ${{ steps.model.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install model once
+      - id: model
+        name: Select model
         shell: bash
         env:
           VARIANT: ${{ inputs.variant }}
+        run: |
+          set -Eeuo pipefail
+          case "$VARIANT" in
+            small) name=vosk-model-small-ru-0.22 ;;
+            large) name=vosk-model-ru-0.42 ;;
+            *) echo "Unsupported variant: $VARIANT" >&2; exit 2 ;;
+          esac
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Download from the official Vosk repository
+        shell: bash
+        env:
+          MODEL_NAME: ${{ steps.model.outputs.name }}
+        run: |
+          set -Eeuo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            --output "$RUNNER_TEMP/model.zip" \
+            "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
+          unzip -tq "$RUNNER_TEMP/model.zip" >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vosk-model-${{ github.run_id }}
+          path: ${{ runner.temp }}/model.zip
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  install:
+    needs: download
+    runs-on: [self-hosted, Linux, X64, molitva-production]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vosk-model-${{ github.run_id }}
+          path: ${{ runner.temp }}/vosk-model-${{ github.run_id }}
+      - name: Install verified model atomically
+        shell: bash
+        env:
+          MODEL_NAME: ${{ needs.download.outputs.model-name }}
         run: |
           set -Eeuo pipefail
           env_file=/opt/molitva/config/.env.prod.pending
           target=/opt/molitva/models/vosk-model-ru
           if [[ -f "$env_file" ]]; then
             configured="$(awk -F= '$1 == "MODEL_PATH_HOST" { sub(/\r$/, "", $2); print $2; exit }' "$env_file")"
-            if [[ -n "$configured" ]]; then
-              target="$configured"
-            fi
+            [[ -z "$configured" ]] || target="$configured"
           fi
           [[ "$target" == /opt/molitva/models/* && "$target" != *..* ]] || {
             echo "Unsafe MODEL_PATH_HOST: $target" >&2
             exit 1
           }
-          bash scripts/install-vosk-model.sh "$VARIANT" "$target"
+
+          if [[ -f "$target/.vosk-model-name" ]] && [[ "$(<"$target/.vosk-model-name")" == "$MODEL_NAME" ]]; then
+            echo "$MODEL_NAME is already installed at $target"
+            exit 0
+          fi
+          [[ ! -e "$target" ]] || {
+            echo "Target contains another or incomplete model: $target" >&2
+            exit 1
+          }
+
+          parent="$(dirname "$target")"
+          install -d -m 750 "$parent"
+          work="$(mktemp -d "$parent/.vosk-install.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          unzip -q "$RUNNER_TEMP/vosk-model-$GITHUB_RUN_ID/model.zip" -d "$work"
+          source_dir="$work/$MODEL_NAME"
+          for required in am/final.mdl conf/mfcc.conf graph/HCLG.fst; do
+            [[ -s "$source_dir/$required" ]] || {
+              echo "Downloaded archive is missing $required" >&2
+              exit 1
+            }
+          done
+          printf '%s\n' "$MODEL_NAME" > "$source_dir/.vosk-model-name"
+          mv -- "$source_dir" "$target"
+          chmod -R a-w "$target"
           du -sh "$target"
