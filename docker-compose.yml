@@ -27,6 +27,16 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 2m
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - from pathlib import Path; raise SystemExit(0 if Path('/tmp/transcriber-ready').is_file() else 1)
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
     security_opt:
       - no-new-privileges:true
     labels:
