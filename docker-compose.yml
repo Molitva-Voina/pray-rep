@@ -1,0 +1,45 @@
+name: molitva-transcriber
+
+services:
+  transcriber:
+    build:
+      context: .
+    volumes:
+      - ${MODEL_PATH_HOST:?set MODEL_PATH_HOST}:/models/vosk-model:ro
+    environment:
+      MODEL_PATH: /models/vosk-model
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://media:3004}
+      MEDIA_DOWNLOAD_TIMEOUT_SECONDS: ${MEDIA_DOWNLOAD_TIMEOUT_SECONDS:-120}
+      MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-1073741824}
+      RABBITMQ_URL: ${TRANSCRIBER_RABBITMQ_URL:?set TRANSCRIBER_RABBITMQ_URL in .env}
+      RABBITMQ_PASSWORD_FILE: ${RABBITMQ_PASSWORD_FILE:-}
+      RABBITMQ_TLS_CA_FILE: ${RABBITMQ_TLS_CA_FILE:-}
+      RABBITMQ_TLS_CERT_FILE: ${RABBITMQ_TLS_CERT_FILE:-}
+      RABBITMQ_TLS_KEY_FILE: ${RABBITMQ_TLS_KEY_FILE:-}
+      EVENT_EXCHANGE: ${EVENT_EXCHANGE:-molitva.events}
+      EVENT_RETRY_EXCHANGE: ${EVENT_RETRY_EXCHANGE:-molitva.retry}
+      TRANSCRIPTION_QUEUE: ${TRANSCRIPTION_QUEUE:-transcriber.jobs}
+      EVENT_PREFETCH: ${EVENT_PREFETCH:-1}
+      EVENT_MAX_ATTEMPTS: ${EVENT_MAX_ATTEMPTS:-5}
+    env_file:
+      - path: ${SERVICE_ENV_FILE:-.env}
+        required: false
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      logging.molitva.enabled: 'true'
+    logging:
+      driver: json-file
+      options:
+        max-size: '${DOCKER_LOG_MAX_SIZE:-10m}'
+        max-file: '${DOCKER_LOG_MAX_FILE:-5}'
+    networks:
+      - molitva
+
+networks:
+  molitva:
+    external: true
+    name: '${MOLITVA_NETWORK_NAME:-molitva-backend}'

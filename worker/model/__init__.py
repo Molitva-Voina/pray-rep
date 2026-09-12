@@ -1,0 +1,1 @@
+from worker.model.process_audio import transcribe_with_vosk

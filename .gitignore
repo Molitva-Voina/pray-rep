@@ -1,0 +1,9 @@
+.idea
+.venv
+__pycache__/
+.env
+.codebase-memory/
+.pytest_cache/
+*.zip
+vosk-model*/
+models/

@@ -1,0 +1,28 @@
+services:
+  transcriber:
+    environment:
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:?set MEDIA_BASE_URL}
+      RABBITMQ_URL: ${TRANSCRIBER_RABBITMQ_URL:?set TRANSCRIBER_RABBITMQ_URL}
+      RABBITMQ_PASSWORD_FILE: /run/secrets/rabbitmq_password
+      RABBITMQ_TLS_CA_FILE: /run/secrets/rabbitmq_tls_ca
+      RABBITMQ_TLS_CERT_FILE: /run/secrets/rabbitmq_tls_cert
+      RABBITMQ_TLS_KEY_FILE: /run/secrets/rabbitmq_tls_key
+    secrets:
+      - source: rabbitmq_transcriber_password
+        target: rabbitmq_password
+      - source: rabbitmq_tls_ca
+        target: rabbitmq_tls_ca
+      - source: rabbitmq_transcriber_tls_cert
+        target: rabbitmq_tls_cert
+      - source: rabbitmq_transcriber_tls_key
+        target: rabbitmq_tls_key
+
+secrets:
+  rabbitmq_transcriber_password:
+    file: ${RABBITMQ_TRANSCRIBER_PASSWORD_FILE:?set RABBITMQ_TRANSCRIBER_PASSWORD_FILE}
+  rabbitmq_tls_ca:
+    file: ${RABBITMQ_TLS_CA_FILE:?set RABBITMQ_TLS_CA_FILE}
+  rabbitmq_transcriber_tls_cert:
+    file: ${RABBITMQ_TRANSCRIBER_TLS_CERT_FILE:?set RABBITMQ_TRANSCRIBER_TLS_CERT_FILE}
+  rabbitmq_transcriber_tls_key:
+    file: ${RABBITMQ_TRANSCRIBER_TLS_KEY_FILE:?set RABBITMQ_TRANSCRIBER_TLS_KEY_FILE}

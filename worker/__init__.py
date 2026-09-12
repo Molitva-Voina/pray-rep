@@ -1,0 +1,1 @@
+from worker.settings import settings
