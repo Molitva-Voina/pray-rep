@@ -1,0 +1,49 @@
+name: Install Vosk model
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: Vosk Russian model variant
+        required: true
+        default: large
+        type: choice
+        options:
+          - large
+          - small
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-vosk-model
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: [self-hosted, Linux, X64, molitva-production]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install model once
+        shell: bash
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          set -Eeuo pipefail
+          env_file=/opt/molitva/config/.env.prod.pending
+          target=/opt/molitva/models/vosk-model-ru
+          if [[ -f "$env_file" ]]; then
+            configured="$(awk -F= '$1 == "MODEL_PATH_HOST" { sub(/\r$/, "", $2); print $2; exit }' "$env_file")"
+            if [[ -n "$configured" ]]; then
+              target="$configured"
+            fi
+          fi
+          [[ "$target" == /opt/molitva/models/* && "$target" != *..* ]] || {
+            echo "Unsafe MODEL_PATH_HOST: $target" >&2
+            exit 1
+          }
+          bash scripts/install-vosk-model.sh "$VARIANT" "$target"
+          du -sh "$target"
