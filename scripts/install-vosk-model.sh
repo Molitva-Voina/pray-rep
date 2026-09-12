@@ -51,12 +51,17 @@ curl --fail --location --retry 5 --retry-all-errors --output "$archive" "$url"
 unzip -q "$archive" -d "$work"
 source_dir="$work/$model_name"
 
-for required in am/final.mdl conf/mfcc.conf graph/HCLG.fst; do
+for required in am/final.mdl conf/mfcc.conf; do
   [[ -s "$source_dir/$required" ]] || {
     echo "Downloaded archive is missing $required" >&2
     exit 1
   }
 done
+if [[ ! -s "$source_dir/graph/HCLG.fst" ]] &&
+   { [[ ! -s "$source_dir/graph/HCLr.fst" ]] || [[ ! -s "$source_dir/graph/Gr.fst" ]]; }; then
+  echo "Downloaded archive is missing a supported decoding graph" >&2
+  exit 1
+fi
 
 printf '%s\n' "$model_name" > "$source_dir/.vosk-model-name"
 mv -- "$source_dir" "$target"
