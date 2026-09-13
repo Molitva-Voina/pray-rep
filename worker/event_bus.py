@@ -276,7 +276,8 @@ class EventBusWorker:
                 mark_not_ready()
                 print(
                     f"[EVENT_BUS] connection error={type(error).__name__} "
-                    f"detail={safe_error(error)}; reconnecting"
+                    f"detail={safe_error(error)}; reconnecting",
+                    flush=True,
                 )
                 if self.connection and not self.connection.is_closed:
                     await self.connection.close()

@@ -54,13 +54,28 @@ jobs:
             local status=$?
             if (( status != 0 )); then
               "${compose[@]}" ps --all || true
+              "${compose[@]}" exec -T transcriber sh -c '
+                id
+                for path in \
+                  /run/secrets/rabbitmq_password \
+                  /run/secrets/rabbitmq_tls_ca \
+                  /run/secrets/rabbitmq_tls_cert \
+                  /run/secrets/rabbitmq_tls_key; do
+                  stat -c "%n mode=%a uid=%u gid=%g" "$path" 2>/dev/null || true
+                  if [ -r "$path" ]; then
+                    echo "$path readable=yes"
+                  else
+                    echo "$path readable=no"
+                  fi
+                done
+              ' || true
               "${compose[@]}" logs --no-color --tail=200 transcriber || true
             fi
             return "$status"
           }
           trap report_failure EXIT
           "${compose[@]}" config --quiet
-          "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 900
+          "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 180
           "${compose[@]}" ps
           trap - EXIT
           ln -sfn "$release_dir" "$current"
