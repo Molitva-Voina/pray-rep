@@ -16,6 +16,7 @@ import aio_pika
 import requests
 
 from worker.settings import settings
+from worker.logging_utils import safe_error
 from worker.readiness import mark_not_ready, mark_ready
 
 
@@ -273,7 +274,10 @@ class EventBusWorker:
                 raise
             except Exception as error:
                 mark_not_ready()
-                print(f"[EVENT_BUS] connection error={type(error).__name__}; reconnecting")
+                print(
+                    f"[EVENT_BUS] connection error={type(error).__name__} "
+                    f"detail={safe_error(error)}; reconnecting"
+                )
                 if self.connection and not self.connection.is_closed:
                     await self.connection.close()
                 await asyncio.sleep(delay * random.uniform(0.75, 1.25))
