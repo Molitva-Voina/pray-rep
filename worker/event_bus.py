@@ -16,6 +16,7 @@ import aio_pika
 import requests
 
 from worker.settings import settings
+from worker.readiness import mark_not_ready, mark_ready
 
 
 REQUEST_EVENT = "prayer.transcription.requested"
@@ -253,11 +254,16 @@ class EventBusWorker:
         self.retry_exchange = await self.channel.get_exchange(settings.EVENT_RETRY_EXCHANGE, ensure=True)
         await self.channel.set_qos(prefetch_count=settings.EVENT_PREFETCH)
         queue = await self.channel.get_queue(settings.TRANSCRIPTION_QUEUE, ensure=True)
-        async with queue.iterator() as messages:
-            async for message in messages:
-                await self._handle(message)
+        mark_ready()
+        try:
+            async with queue.iterator() as messages:
+                async for message in messages:
+                    await self._handle(message)
+        finally:
+            mark_not_ready()
 
     async def run(self) -> None:
+        mark_not_ready()
         delay = settings.EVENT_RECONNECT_MIN_SECONDS
         while True:
             try:
@@ -266,6 +272,7 @@ class EventBusWorker:
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                mark_not_ready()
                 print(f"[EVENT_BUS] connection error={type(error).__name__}; reconnecting")
                 if self.connection and not self.connection.is_closed:
                     await self.connection.close()

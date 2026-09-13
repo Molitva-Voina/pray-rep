@@ -1,1 +1,1 @@
-from worker.settings import settings
+"""Transcription worker package."""
